@@ -11,7 +11,7 @@ dotenv.config();
 const app = express();
 const allowedOrigins = [
     "http://localhost:5173",
-    "https://portfolio-sahebaz.vercel.app",
+    "https://portfolio-sahebaztai.vercel.app",
 ];
 
 app.use(
