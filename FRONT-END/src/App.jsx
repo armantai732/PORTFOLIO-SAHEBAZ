@@ -1,5 +1,4 @@
-
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BrowserRouter,
   Routes,
@@ -7,6 +6,7 @@ import {
   useLocation,
   Link,
 } from 'react-router-dom';
+import { Lock, LogIn, Home as HomeIcon } from 'lucide-react';
 
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
@@ -20,6 +20,92 @@ import ContactPage from './pages/ContactPage';
 import Footer from './components/Footer';
 import HireMePage from './pages/HireMePage';
 import PrivacyPolicy from './pages/PrivacyPolicy';
+import LoginPage from './pages/LoginPage';
+import DashboardPage from './pages/DashboardPage';
+import RegisterPage from './pages/RegisterPage';
+
+// Helper to read admin status from localStorage 'user'
+function isAdminUser() {
+  try {
+    const rawUser = localStorage.getItem('user');
+    if (!rawUser) return false;
+    const parsedUser = JSON.parse(rawUser);
+    return (
+      parsedUser &&
+      typeof parsedUser === 'object' &&
+      String(parsedUser.role || '').toLowerCase() === 'admin'
+    );
+  } catch {
+    return false;
+  }
+}
+
+// Private / Admin-only guard for /dashboard
+function PrivateAdminRoute({ children }) {
+  const { pathname } = useLocation();
+  const [hasAdminAccess, setHasAdminAccess] = useState(() => isAdminUser());
+
+  useEffect(() => {
+    setHasAdminAccess(isAdminUser());
+  }, [pathname]);
+
+  useEffect(() => {
+    const syncStorage = () => setHasAdminAccess(isAdminUser());
+    window.addEventListener('storage', syncStorage);
+    return () => window.removeEventListener('storage', syncStorage);
+  }, []);
+
+  if (!hasAdminAccess) {
+    return <PrivateAccessPage />;
+  }
+
+  return children;
+}
+
+// Private Page shown when user is not an admin
+function PrivateAccessPage() {
+  return (
+    <div className="min-h-[75vh] flex flex-col items-center justify-center text-center px-6 py-16 bg-gradient-to-br from-[#FBF5EC] via-[#FFFDF9] to-[#F7E0BE]">
+      <div className="max-w-md w-full rounded-3xl bg-white/95 backdrop-blur-md border border-amber-200/80 p-8 sm:p-10 shadow-[0_20px_50px_rgba(24,24,27,0.08)]">
+        <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-[#FFA800] to-[#FF7A00] text-white flex items-center justify-center shadow-[0_10px_24px_rgba(255,122,0,0.3)]">
+          <Lock size={30} strokeWidth={2.4} />
+        </div>
+
+        <span className="mt-5 inline-block px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-amber-100 text-[#B45309] border border-amber-300/70">
+          Private Route
+        </span>
+
+        <h1 className="mt-3 text-2xl sm:text-3xl font-black text-gray-950 tracking-tight">
+          Private Access Only
+        </h1>
+
+        <p className="mt-2.5 text-sm sm:text-base font-medium text-gray-600 leading-relaxed">
+          This dashboard is private. Please login with an{' '}
+          <span className="font-bold text-gray-900">admin</span> account to
+          continue.
+        </p>
+
+        <div className="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <Link
+            to="/login"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full text-sm font-bold text-white bg-gradient-to-r from-[#FFA800] to-[#FF7A00] hover:shadow-lg transition"
+          >
+            <LogIn size={16} />
+            <span>Login as Admin</span>
+          </Link>
+
+          <Link
+            to="/"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full text-sm font-bold text-gray-800 bg-[#FDF7F0] hover:bg-amber-100/70 border border-amber-200/80 transition"
+          >
+            <HomeIcon size={16} />
+            <span>Back To Home</span>
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 // Scroll to top
 function ScrollToTop() {
@@ -40,7 +126,6 @@ function ScrollToTop() {
 function NotFound() {
   return (
     <div className="min-h-[75vh] flex flex-col items-center justify-center text-center px-6 bg-[#FCFAF8]">
-
       <h1 className="text-8xl sm:text-9xl font-black text-[#FF8C00]">
         404
       </h1>
@@ -60,7 +145,6 @@ function NotFound() {
       >
         Back To Home
       </Link>
-
     </div>
   );
 }
@@ -94,6 +178,16 @@ function App() {
             <Route path="/skills" element={<SkillsPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/hire" element={<HireMePage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route
+              path="/dashboard"
+              element={
+                <PrivateAdminRoute>
+                  <DashboardPage />
+                </PrivateAdminRoute>
+              }
+            />
 
             {/* Privacy Policy */}
             <Route
@@ -103,7 +197,6 @@ function App() {
 
             {/* Unknown URL */}
             <Route path="*" element={<NotFound />} />
-
           </Routes>
         </main>
 

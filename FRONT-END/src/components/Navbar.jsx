@@ -17,7 +17,7 @@ const Navbar = () => {
     { name: 'Services', href: '/services' },
     { name: 'Skills', href: '/skills' },
     // { name: 'Reviews', href: '/reviews' },
-    { name: 'Contact', href: '/contact' },
+    // { name: 'Contact', href: '/contact' },
   ];
 
   // Active link automatically update
@@ -36,7 +36,7 @@ const Navbar = () => {
   };
 
   const handleHireMe = () => {
-    navigate('/hire');
+    navigate('/contact');
     setMobileMenuOpen(false);
   };
 
