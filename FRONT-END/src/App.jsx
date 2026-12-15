@@ -24,7 +24,6 @@ import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import RegisterPage from './pages/RegisterPage';
 
-// Helper to read admin status from localStorage 'user'
 function isAdminUser() {
   try {
     const rawUser = localStorage.getItem('user');
@@ -40,7 +39,6 @@ function isAdminUser() {
   }
 }
 
-// Private / Admin-only guard for /dashboard
 function PrivateAdminRoute({ children }) {
   const { pathname } = useLocation();
   const [hasAdminAccess, setHasAdminAccess] = useState(() => isAdminUser());
@@ -62,10 +60,9 @@ function PrivateAdminRoute({ children }) {
   return children;
 }
 
-// Private Page shown when user is not an admin
 function PrivateAccessPage() {
   return (
-    <div className="min-h-[75vh] flex flex-col items-center justify-center text-center px-6 py-16 bg-gradient-to-br from-[#FBF5EC] via-[#FFFDF9] to-[#F7E0BE]">
+    <div className="min-h-screen flex flex-col items-center justify-center text-center px-6 py-16 bg-gradient-to-br from-[#FBF5EC] via-[#FFFDF9] to-[#F7E0BE]">
       <div className="max-w-md w-full rounded-3xl bg-white/95 backdrop-blur-md border border-amber-200/80 p-8 sm:p-10 shadow-[0_20px_50px_rgba(24,24,27,0.08)]">
         <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-[#FFA800] to-[#FF7A00] text-white flex items-center justify-center shadow-[0_10px_24px_rgba(255,122,0,0.3)]">
           <Lock size={30} strokeWidth={2.4} />
@@ -107,7 +104,6 @@ function PrivateAccessPage() {
   );
 }
 
-// Scroll to top
 function ScrollToTop() {
   const { pathname } = useLocation();
 
@@ -122,7 +118,6 @@ function ScrollToTop() {
   return null;
 }
 
-// 404 Not Found Page
 function NotFound() {
   return (
     <div className="min-h-[75vh] flex flex-col items-center justify-center text-center px-6 bg-[#FCFAF8]">
@@ -149,7 +144,6 @@ function NotFound() {
   );
 }
 
-// Home Page
 function Home() {
   return (
     <>
@@ -160,48 +154,51 @@ function Home() {
   );
 }
 
+function AppContent() {
+  const { pathname } = useLocation();
+  const isDashboardRoute = pathname.startsWith('/dashboard');
+
+  return (
+    <div className="min-h-screen bg-gray-50 text-gray-900">
+      {!isDashboardRoute && <Navbar />}
+
+      <main>
+        <Routes>
+          <Route path="/" element={<Home />} />
+
+          <Route path="/about" element={<AboutSection />} />
+          <Route path="/work" element={<WorkPage />} />
+          <Route path="/services" element={<ServicesPage />} />
+          <Route path="/skills" element={<SkillsPage />} />
+          <Route path="/contact" element={<ContactPage />} />
+          <Route path="/hire" element={<HireMePage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route
+            path="/dashboard"
+            element={
+              <PrivateAdminRoute>
+                <DashboardPage />
+              </PrivateAdminRoute>
+            }
+          />
+
+          <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </main>
+
+      {!isDashboardRoute && <Footer />}
+    </div>
+  );
+}
+
 function App() {
   return (
     <BrowserRouter>
       <ScrollToTop />
-
-      <div className="min-h-screen bg-gray-50 text-gray-900">
-        <Navbar />
-
-        <main>
-          <Routes>
-            <Route path="/" element={<Home />} />
-
-            <Route path="/about" element={<AboutSection />} />
-            <Route path="/work" element={<WorkPage />} />
-            <Route path="/services" element={<ServicesPage />} />
-            <Route path="/skills" element={<SkillsPage />} />
-            <Route path="/contact" element={<ContactPage />} />
-            <Route path="/hire" element={<HireMePage />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
-            <Route
-              path="/dashboard"
-              element={
-                <PrivateAdminRoute>
-                  <DashboardPage />
-                </PrivateAdminRoute>
-              }
-            />
-
-            {/* Privacy Policy */}
-            <Route
-              path="/privacy-policy"
-              element={<PrivacyPolicy />}
-            />
-
-            {/* Unknown URL */}
-            <Route path="*" element={<NotFound />} />
-          </Routes>
-        </main>
-
-        <Footer />
-      </div>
+      <AppContent />
     </BrowserRouter>
   );
 }

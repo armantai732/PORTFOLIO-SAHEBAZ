@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+
+import React, { useState } from "react";
 import {
     Mail,
     Lock,
@@ -8,45 +9,53 @@ import {
     Sparkles,
     CheckCircle2,
     ShieldCheck,
-} from 'lucide-react';
+    Loader2,
+    AlertCircle,
+} from "lucide-react";
 
-import { loginUser } from '../../api';
-import { useNavigate, Link } from 'react-router-dom';
+import { loginUser } from "../../api";
+import { useNavigate, Link } from "react-router-dom";
 
 const LoginPage = ({ onBackToHome, onSwitchToRegister }) => {
     const navigate = useNavigate();
 
     const [formData, setFormData] = useState({
-        email: '',
-        password: '',
+        email: "",
+        password: "",
         rememberMe: true,
     });
 
     const [showPassword, setShowPassword] = useState(false);
-    const [errorMessage, setErrorMessage] = useState('');
-    const [successMessage, setSuccessMessage] = useState('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [errorMessage, setErrorMessage] = useState("");
+    const [successMessage, setSuccessMessage] = useState("");
 
     const handleChange = (e) => {
         const { name, value, type, checked } = e.target;
 
-        setErrorMessage('');
+        setErrorMessage("");
+        setSuccessMessage("");
 
         setFormData((prev) => ({
             ...prev,
-            [name]: type === 'checkbox' ? checked : value,
+            [name]: type === "checkbox" ? checked : value,
         }));
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
 
-        setErrorMessage('');
-        setSuccessMessage('');
+        if (isSubmitting) return;
 
-        if (!formData.email.trim() || !formData.password.trim()) {
-            setErrorMessage('Please enter email and password.');
+        setErrorMessage("");
+        setSuccessMessage("");
+
+        if (!formData.email.trim() || !formData.password) {
+            setErrorMessage("Please enter email and password.");
             return;
         }
+
+        setIsSubmitting(true);
 
         try {
             const data = await loginUser({
@@ -55,51 +64,60 @@ const LoginPage = ({ onBackToHome, onSwitchToRegister }) => {
             });
 
             const userObj = data?.user || {};
-            const token = data?.token || data?.accessToken || '';
-            const role = userObj?.role || data?.role || 'user';
+            const token = data?.token || data?.accessToken || "";
+            const role = userObj?.role || data?.role || "user";
 
-            try {
-                if (token) {
-                    localStorage.setItem('token', token);
-                }
-                localStorage.setItem('role', role);
-                localStorage.setItem(
-                    'user',
-                    JSON.stringify({
-                        ...userObj,
-                        role,
-                        ...(token ? { token } : {}),
-                    })
-                );
-            } catch {
-                // ignore storage errors
+            if (!token) {
+                throw new Error("Login token not received from server.");
             }
 
-            const isAdmin = String(role).toLowerCase() === 'admin';
+            // Save login details
+            localStorage.setItem("token", token);
+            localStorage.setItem("role", role);
+
+            localStorage.setItem(
+                "user",
+                JSON.stringify({
+                    ...userObj,
+                    role,
+                    token,
+                })
+            );
+
+            const isAdmin = String(role).toLowerCase() === "admin";
 
             setSuccessMessage(
-                `Welcome back ${userObj?.username || 'User'}! Login successful. Redirecting...`
+                `Welcome back ${userObj?.username || "User"}! Login successful. Redirecting...`
             );
 
             setTimeout(() => {
                 if (isAdmin) {
-                    navigate('/dashboard');
+                    navigate("/dashboard");
                 } else {
-                    navigate('/');
+                    navigate("/");
                 }
             }, 500);
 
         } catch (error) {
-            setErrorMessage(
-                error.message || 'Invalid email or password.'
-            );
+            if (error.status === 403 || error.blocked) {
+                setErrorMessage(
+                    error.message ||
+                    "Your account has been blocked by admin. Please contact administrator."
+                );
+            } else {
+                setErrorMessage(
+                    error.message || "Invalid email or password."
+                );
+            }
+
+            setIsSubmitting(false);
         }
     };
 
     return (
         <section className="relative min-h-[calc(100vh-5rem)] bg-gradient-to-br from-[#FBF5EC] via-[#FFFDF9] to-[#F7E0BE] py-12 sm:py-16 px-6 lg:px-10 flex items-center justify-center overflow-hidden">
 
-            {/* Ambient Warm Glows */}
+            {/* Background effects */}
             <div className="pointer-events-none absolute -top-20 -right-12 w-96 h-96 rounded-full bg-gradient-to-tr from-[#FF9800]/20 via-[#FFCA6B]/25 to-transparent blur-3xl" />
 
             <div className="pointer-events-none absolute -bottom-24 -left-16 w-80 h-80 rounded-full bg-[#FFD99B]/35 blur-3xl" />
@@ -113,7 +131,6 @@ const LoginPage = ({ onBackToHome, onSwitchToRegister }) => {
 
                     <div className="relative space-y-6">
 
-                        {/* Logo */}
                         <Link
                             to="/"
                             onClick={onBackToHome}
@@ -166,10 +183,10 @@ const LoginPage = ({ onBackToHome, onSwitchToRegister }) => {
                         </div>
 
                         <h2 className="text-2xl sm:text-3xl font-black tracking-tight leading-snug">
-                            Welcome Back to Your{' '}
+                            Welcome Back to Your{" "}
                             <span className="text-[#FFA800]">
                                 Editing
-                            </span>{' '}
+                            </span>{" "}
                             Workspace
                         </h2>
 
@@ -187,7 +204,7 @@ const LoginPage = ({ onBackToHome, onSwitchToRegister }) => {
                     </div>
                 </div>
 
-                {/* Right Login Form Panel */}
+                {/* Right Login Form */}
                 <div className="lg:col-span-7 p-8 sm:p-10 lg:p-12 flex flex-col justify-center bg-gradient-to-b from-white to-[#FFFDF9]">
 
                     <div className="max-w-md w-full mx-auto">
@@ -202,7 +219,7 @@ const LoginPage = ({ onBackToHome, onSwitchToRegister }) => {
 
                         <form onSubmit={handleSubmit} className="mt-7 space-y-5">
 
-                            {/* Email Field */}
+                            {/* Email */}
                             <div>
                                 <label
                                     htmlFor="login-email"
@@ -222,18 +239,18 @@ const LoginPage = ({ onBackToHome, onSwitchToRegister }) => {
                                         name="email"
                                         type="email"
                                         required
+                                        disabled={isSubmitting}
                                         value={formData.email}
                                         onChange={handleChange}
                                         placeholder="you@example.com"
-                                        className="w-full pl-11 pr-4 py-3.5 rounded-xl bg-[#FDFBF8] border border-amber-200/80 text-sm font-medium text-gray-900 placeholder-gray-400 focus:outline-none focus:border-[#FF8C00] focus:bg-white transition-colors"
+                                        className="w-full pl-11 pr-4 py-3.5 rounded-xl bg-[#FDFBF8] border border-amber-200/80 text-sm font-medium text-gray-900 placeholder-gray-400 focus:outline-none focus:border-[#FF8C00] focus:bg-white transition-colors disabled:opacity-70"
                                     />
                                 </div>
                             </div>
 
-                            {/* Password Field */}
+                            {/* Password */}
                             <div>
                                 <div className="flex items-center justify-between mb-1.5">
-
                                     <label
                                         htmlFor="login-password"
                                         className="block text-sm font-bold text-gray-800"
@@ -243,13 +260,14 @@ const LoginPage = ({ onBackToHome, onSwitchToRegister }) => {
 
                                     <button
                                         type="button"
+                                        disabled={isSubmitting}
                                         onClick={() => {
                                             setErrorMessage(
-                                                'Password reset is not configured yet.'
+                                                "Password reset is not configured yet."
                                             );
-                                            setSuccessMessage('');
+                                            setSuccessMessage("");
                                         }}
-                                        className="text-xs font-bold text-[#D96000] hover:text-[#FF7A00] transition-colors"
+                                        className="text-xs font-bold text-[#D96000] hover:text-[#FF7A00] transition-colors disabled:opacity-60"
                                     >
                                         Forgot password?
                                     </button>
@@ -264,40 +282,42 @@ const LoginPage = ({ onBackToHome, onSwitchToRegister }) => {
                                     <input
                                         id="login-password"
                                         name="password"
-                                        type={showPassword ? 'text' : 'password'}
+                                        type={showPassword ? "text" : "password"}
                                         required
+                                        disabled={isSubmitting}
                                         value={formData.password}
                                         onChange={handleChange}
                                         placeholder="Enter your password"
-                                        className="w-full pl-11 pr-12 py-3.5 rounded-xl bg-[#FDFBF8] border border-amber-200/80 text-sm font-medium text-gray-900 placeholder-gray-400 focus:outline-none focus:border-[#FF8C00] focus:bg-white transition-colors"
+                                        className="w-full pl-11 pr-12 py-3.5 rounded-xl bg-[#FDFBF8] border border-amber-200/80 text-sm font-medium text-gray-900 placeholder-gray-400 focus:outline-none focus:border-[#FF8C00] focus:bg-white transition-colors disabled:opacity-70"
                                     />
 
                                     <button
                                         type="button"
+                                        disabled={isSubmitting}
                                         onClick={() => setShowPassword(!showPassword)}
                                         aria-label={
                                             showPassword
-                                                ? 'Hide password'
-                                                : 'Show password'
+                                                ? "Hide password"
+                                                : "Show password"
                                         }
-                                        className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-gray-500 hover:text-gray-900 transition-colors"
+                                        className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-gray-500 hover:text-gray-900 transition-colors disabled:opacity-60"
                                     >
-                                        {showPassword
-                                            ? <EyeOff size={18} />
-                                            : <Eye size={18} />
-                                        }
+                                        {showPassword ? (
+                                            <EyeOff size={18} />
+                                        ) : (
+                                            <Eye size={18} />
+                                        )}
                                     </button>
                                 </div>
                             </div>
 
                             {/* Remember Me */}
                             <div className="flex items-center justify-between">
-
                                 <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
-
                                     <input
                                         type="checkbox"
                                         name="rememberMe"
+                                        disabled={isSubmitting}
                                         checked={formData.rememberMe}
                                         onChange={handleChange}
                                         className="w-4 h-4 rounded border-amber-300 text-[#FF7A00] focus:ring-[#FF8C00]"
@@ -309,16 +329,23 @@ const LoginPage = ({ onBackToHome, onSwitchToRegister }) => {
                                 </label>
                             </div>
 
-                            {/* Error Message */}
+                            {/* Error Alert */}
                             {errorMessage && (
-                                <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-2.5 text-xs sm:text-sm font-bold text-red-700">
-                                    {errorMessage}
+                                <div
+                                    role="alert"
+                                    className="flex items-start gap-2.5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-xs sm:text-sm font-bold text-red-700"
+                                >
+                                    <AlertCircle size={18} className="shrink-0 mt-0.5" />
+                                    <span>{errorMessage}</span>
                                 </div>
                             )}
 
-                            {/* Success Message */}
+                            {/* Success Alert */}
                             {successMessage && (
-                                <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs sm:text-sm font-bold text-emerald-800">
+                                <div
+                                    role="status"
+                                    className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs sm:text-sm font-bold text-emerald-800"
+                                >
                                     <CheckCircle2
                                         size={18}
                                         className="text-emerald-600 shrink-0"
@@ -327,34 +354,47 @@ const LoginPage = ({ onBackToHome, onSwitchToRegister }) => {
                                 </div>
                             )}
 
-                            {/* Submit Button */}
+                            {/* Submit */}
                             <button
                                 type="submit"
-                                className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl text-base font-bold text-white bg-gradient-to-r from-[#FFA000] to-[#FF7300] hover:from-[#FF9100] hover:to-[#E66400] shadow-[0_8px_24px_rgba(255,136,0,0.35)] transition-all duration-200 active:scale-[0.99]"
+                                disabled={isSubmitting}
+                                className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl text-base font-bold text-white bg-gradient-to-r from-[#FFA000] to-[#FF7300] hover:from-[#FF9100] hover:to-[#E66400] shadow-[0_8px_24px_rgba(255,136,0,0.35)] transition-all duration-200 active:scale-[0.99] disabled:opacity-75 disabled:cursor-not-allowed"
                             >
-                                <span>Login</span>
-                                <ArrowRight size={18} strokeWidth={2.5} />
+                                {isSubmitting ? (
+                                    <>
+                                        <Loader2 size={19} className="animate-spin" />
+                                        <span>Logging in...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <span>Login</span>
+                                        <ArrowRight size={18} strokeWidth={2.5} />
+                                    </>
+                                )}
                             </button>
-
                         </form>
 
-                        {/* Footer Link */}
+                        {/* Register Link */}
                         <div className="mt-7 pt-5 border-t border-amber-100 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-semibold text-gray-600">
 
-                            <span onClick={() => navigate('/register')} className="cursor-pointer">
+                            <span
+                                onClick={() => !isSubmitting && navigate("/register")}
+                                className="cursor-pointer"
+                            >
                                 Don&apos;t have an account?
                             </span>
 
                             <button
                                 type="button"
+                                disabled={isSubmitting}
                                 onClick={() => {
                                     if (onSwitchToRegister) {
                                         onSwitchToRegister();
                                     } else {
-                                        navigate('/register');
+                                        navigate("/register");
                                     }
                                 }}
-                                className="font-extrabold text-[#D96000] hover:text-[#FF7A00] transition-colors"
+                                className="font-extrabold text-[#D96000] hover:text-[#FF7A00] transition-colors disabled:opacity-60"
                             >
                                 Create Account
                             </button>

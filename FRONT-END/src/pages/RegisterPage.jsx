@@ -88,7 +88,7 @@ const RegisterPage = () => {
                 if (isAdmin) {
                     navigate("/dashboard");
                 } else {
-                    navigate("/contact");
+                    navigate("/");
                 }
             }, 500);
 

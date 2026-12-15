@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 const authSchema = new mongoose.Schema(
@@ -25,6 +26,12 @@ const authSchema = new mongoose.Schema(
       type: String,
       enum: ["user", "admin"],
       default: "user",
+    },
+
+    status: {
+      type: String,
+      enum: ["Active", "Inactive"],
+      default: "Active",
     },
   },
   {
