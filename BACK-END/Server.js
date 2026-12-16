@@ -1,13 +1,14 @@
-
 import express from "express";
 import dotenv from "dotenv";
 import cors from "cors";
+import path from "path";
 
 import connectDB from "./config/DB.js";
 
 import router from "./router/router.js";
 import contactRouter from "./router/contactRouter.js";
 import postRoutes from "./router/postRoutes.js";
+import videoRoutes from "./router/videoRoutes.js";
 
 dotenv.config();
 
@@ -19,6 +20,9 @@ const app = express();
 
 const allowedOrigins = [
   "http://localhost:5173",
+  "http://localhost:5174",
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:5174",
   "https://portfolio-sahebaztai.vercel.app",
 ];
 
@@ -47,6 +51,7 @@ app.use(
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
 
 // ======================================
 // DATABASE CONNECTION
@@ -67,6 +72,8 @@ app.use("/api/contact", contactRouter);
 // Post Routes
 app.use("/api/posts", postRoutes);
 
+app.use("/api/videos", videoRoutes);
+
 // ======================================
 // TEST ROUTE
 // ======================================
@@ -85,9 +92,17 @@ app.get("/", (req, res) => {
 app.use((err, req, res, next) => {
   console.error("Server Error:", err.message);
 
-  res.status(err.status || 500).json({
+  const statusCode =
+    err.code === "LIMIT_FILE_SIZE" || err.name === "MulterError"
+      ? 400
+      : err.status || 500;
+
+  res.status(statusCode).json({
     success: false,
-    message: err.message || "Internal Server Error",
+    message:
+      err.code === "LIMIT_FILE_SIZE"
+        ? "Uploaded file is too large."
+        : err.message || "Internal Server Error",
   });
 });
 

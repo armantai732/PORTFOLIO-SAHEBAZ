@@ -1,47 +1,141 @@
-
-import mongoose from "mongoose";
 import fs from "fs";
 import path from "path";
+import mongoose from "mongoose";
 import Post from "../model/postModel.js";
+import cloudinary from "../config/cloudinary.js";
 
-// Delete uploaded image from server
-const deletePostImage = (imagePath) => {
-  if (!imagePath) return;
+// ======================================
+// UPLOAD IMAGE TO CLOUDINARY
+// ======================================
 
-  const filePath = path.join(
-    process.cwd(),
-    imagePath.replace(/^\/+/, "")
-  );
+const isCloudinaryPermissionError = (error) => {
+  const code = error?.http_code || error?.error?.http_code;
+  const msg = String(error?.message || error?.error?.message || "");
+  return code === 403 || msg.includes("403") || msg.includes("missing permissions");
+};
 
-  if (fs.existsSync(filePath)) {
-    fs.unlinkSync(filePath);
+const uploadToCloudinary = (fileBuffer) => {
+  return new Promise((resolve, reject) => {
+    const uploadStream = cloudinary.uploader.upload_stream(
+      {
+        resource_type: "image",
+        folder: "portfolio-posts",
+        timeout: 120000,
+      },
+      (error, result) => {
+        if (error) {
+          console.log("UPLOAD ERROR:", error);
+          return reject(error);
+        }
+
+        console.log("UPLOAD SUCCESS:", result.secure_url);
+        resolve(result);
+      }
+    );
+
+    uploadStream.end(fileBuffer);
+  });
+};
+
+const savePostImageLocally = async (file) => {
+  const uploadDir = path.join(process.cwd(), "uploads", "posts");
+  await fs.promises.mkdir(uploadDir, { recursive: true });
+
+  const ext = path.extname(file.originalname || "") || ".png";
+  const fileName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
+  const filePath = path.join(uploadDir, fileName);
+
+  await fs.promises.writeFile(filePath, file.buffer);
+  return `/uploads/posts/${fileName}`;
+};
+
+const uploadPostImageAsset = async (file) => {
+  try {
+    const uploadedImage = await uploadToCloudinary(file.buffer);
+    return uploadedImage.secure_url;
+  } catch (error) {
+    if (isCloudinaryPermissionError(error)) {
+      console.warn(
+        "Cloudinary upload permission denied (403). Saving post image locally. Update CLOUDINARY_API_KEY permissions to enable Cloudinary uploads."
+      );
+      return await savePostImageLocally(file);
+    }
+
+    throw error;
   }
 };
 
+// ======================================
+// DELETE CLOUDINARY IMAGE
+// ======================================
+
+const deleteCloudinaryImage = async (imageUrl) => {
+  if (!imageUrl) return;
+
+  try {
+    if (imageUrl.startsWith("/uploads/")) {
+      const localPath = path.join(process.cwd(), imageUrl.replace(/^\/+/, ""));
+      if (fs.existsSync(localPath)) {
+        await fs.promises.unlink(localPath);
+      }
+      return;
+    }
+
+    // Extract public ID from Cloudinary URL
+    const urlParts = imageUrl.split("/upload/");
+
+    if (urlParts.length < 2) return;
+
+    let publicId = urlParts[1];
+
+    // Remove version number
+    publicId = publicId.replace(/^v\d+\//, "");
+
+    // Remove file extension
+    publicId = publicId.replace(/\.[^/.]+$/, "");
+
+    await cloudinary.uploader.destroy(publicId, {
+      resource_type: "image",
+    });
+  } catch (error) {
+    console.log("Cloudinary Delete Error:", error.message);
+  }
+};
+
+// ======================================
 // ADD NEW POST
+// ======================================
+
 export const createPost = async (req, res) => {
   try {
-    const {
-      title,
-      excerpt,
-      category,
-      status,
-    } = req.body;
+    const { title, category, status } = req.body;
 
-    if (!title || !excerpt || !category) {
+    if (!title?.trim() || !category?.trim()) {
       return res.status(400).json({
         success: false,
-        message: "Title, description and category are required.",
+        message: "Title and category are required.",
       });
     }
 
-    const image = req.file
-      ? `/uploads/posts/${req.file.filename}`
-      : "";
+    if (
+      status &&
+      !["Published", "Draft"].includes(status)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid post status.",
+      });
+    }
+
+    let image = "";
+
+    // Upload to Cloudinary (with local fallback on Cloudinary 403 permission error)
+    if (req.file) {
+      image = await uploadPostImageAsset(req.file);
+    }
 
     const post = await Post.create({
       title: title.trim(),
-      excerpt: excerpt.trim(),
       category: category.trim(),
       status: status || "Draft",
       image,
@@ -53,28 +147,23 @@ export const createPost = async (req, res) => {
       post,
     });
   } catch (error) {
-    if (req.file) {
-      deletePostImage(`/uploads/posts/${req.file.filename}`);
-    }
-
     console.log("Create Post Error:", error);
 
     return res.status(500).json({
       success: false,
-      message: error.message || "Failed to create post.",
+      message:
+        error?.message || error?.error?.message || "Failed to create post.",
     });
   }
 };
 
-
+// ======================================
 // GET ALL POSTS
+// ======================================
+
 export const getAllPosts = async (req, res) => {
   try {
-    const {
-      status,
-      category,
-      search,
-    } = req.query;
+    const { status, category, search } = req.query;
 
     const filter = {};
 
@@ -88,14 +177,24 @@ export const getAllPosts = async (req, res) => {
 
     if (search) {
       filter.$or = [
-        { title: { $regex: search, $options: "i" } },
-        { excerpt: { $regex: search, $options: "i" } },
-        { category: { $regex: search, $options: "i" } },
+        {
+          title: {
+            $regex: search,
+            $options: "i",
+          },
+        },
+        {
+          category: {
+            $regex: search,
+            $options: "i",
+          },
+        },
       ];
     }
 
-    const posts = await Post.find(filter)
-      .sort({ createdAt: -1 });
+    const posts = await Post.find(filter).sort({
+      createdAt: -1,
+    });
 
     return res.status(200).json({
       success: true,
@@ -122,8 +221,10 @@ export const getAllPosts = async (req, res) => {
   }
 };
 
-
+// ======================================
 // GET SINGLE POST
+// ======================================
+
 export const getSinglePost = async (req, res) => {
   try {
     const { id } = req.params;
@@ -158,12 +259,10 @@ export const getSinglePost = async (req, res) => {
   }
 };
 
-
-
-
-import cloudinary from "../config/cloudinary.js";
-
+// ======================================
 // UPDATE POST (PATCH)
+// ======================================
+
 export const updatePost = async (req, res) => {
   try {
     const { id } = req.params;
@@ -184,14 +283,8 @@ export const updatePost = async (req, res) => {
       });
     }
 
-    const {
-      title,
-      excerpt,
-      category,
-      status,
-    } = req.body;
+    const { title, category, status } = req.body;
 
-    // Update only provided fields
     if (title !== undefined) {
       if (!title.trim()) {
         return res.status(400).json({
@@ -203,11 +296,14 @@ export const updatePost = async (req, res) => {
       post.title = title.trim();
     }
 
-    if (excerpt !== undefined) {
-      post.excerpt = excerpt.trim();
-    }
-
     if (category !== undefined) {
+      if (!category.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Category cannot be empty.",
+        });
+      }
+
       post.category = category.trim();
     }
 
@@ -222,14 +318,24 @@ export const updatePost = async (req, res) => {
       post.status = status;
     }
 
-    // Replace image if a new image is uploaded
+    // Upload new image if selected
     if (req.file) {
-      if (post.imagePublicId) {
-        await cloudinary.uploader.destroy(post.imagePublicId);
+      const oldImage = post.image;
+
+      post.image = await uploadPostImageAsset(req.file);
+
+      await post.save();
+
+      // Delete previous image
+      if (oldImage) {
+        await deleteCloudinaryImage(oldImage);
       }
 
-      post.image = req.file.path;
-      post.imagePublicId = req.file.filename;
+      return res.status(200).json({
+        success: true,
+        message: "Post updated successfully.",
+        post,
+      });
     }
 
     await post.save();
@@ -239,19 +345,21 @@ export const updatePost = async (req, res) => {
       message: "Post updated successfully.",
       post,
     });
-
   } catch (error) {
     console.log("Update Post Error:", error);
 
     return res.status(500).json({
       success: false,
-      message: error.message || "Failed to update post.",
+      message:
+        error?.message || error?.error?.message || "Failed to update post.",
     });
   }
 };
 
-
+// ======================================
 // DELETE POST
+// ======================================
+
 export const deletePost = async (req, res) => {
   try {
     const { id } = req.params;
@@ -272,96 +380,25 @@ export const deletePost = async (req, res) => {
       });
     }
 
-    // Delete image from Cloudinary
-    if (post.imagePublicId) {
-      await cloudinary.uploader.destroy(post.imagePublicId);
-    }
-
+    // Delete post from MongoDB
     await Post.findByIdAndDelete(id);
+
+    // Delete image from Cloudinary or local storage
+    if (post.image) {
+      await deleteCloudinaryImage(post.image);
+    }
 
     return res.status(200).json({
       success: true,
       message: "Post deleted successfully.",
     });
-
   } catch (error) {
     console.log("Delete Post Error:", error);
 
     return res.status(500).json({
       success: false,
-      message: error.message || "Failed to delete post.",
+      message:
+        error?.message || error?.error?.message || "Failed to delete post.",
     });
   }
 };
-
-
-export const addPostComment = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { name, email, message } = req.body;
-
-    // Validate Post ID
-    if (!mongoose.isValidObjectId(id)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid post ID.",
-      });
-    }
-
-    // Validate comment fields
-    if (!name?.trim() || !message?.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "Name and comment message are required.",
-      });
-    }
-
-    // Find specific post
-    const post = await Post.findById(id);
-
-    if (!post) {
-      return res.status(404).json({
-        success: false,
-        message: "Post not found.",
-      });
-    }
-
-    // Only published posts can receive comments
-    if (post.status !== "Published") {
-      return res.status(403).json({
-        success: false,
-        message: "Comments are not allowed on draft posts.",
-      });
-    }
-
-    // Save comment inside this post
-    post.comments.push({
-      name: name.trim(),
-      email: email?.trim() || "",
-      message: message.trim(),
-      status: "Pending",
-    });
-
-    await post.save();
-
-    const savedComment = post.comments[post.comments.length - 1];
-
-    return res.status(201).json({
-      success: true,
-      message: "Comment added successfully.",
-      comment: savedComment,
-      commentsCount: post.comments.length,
-    });
-
-  } catch (error) {
-    console.log("Add Post Comment Error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Failed to add comment.",
-    });
-  }
-};
-
-
-

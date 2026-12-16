@@ -1,12 +1,11 @@
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   Clapperboard,
   Plus,
   Search,
   Calendar,
-  MessageSquare,
   Pencil,
   ExternalLink,
   Trash2,
@@ -14,9 +13,15 @@ import {
   Image as ImageIcon,
   RefreshCw,
 } from "lucide-react";
-import { createPost, deletePost, getAllPosts, updatePost, updatePostStatus } from "../../api";
 
-
+import {
+  API_ORIGIN,
+  createPost,
+  deletePost,
+  getAllPosts,
+  updatePost,
+  updatePostStatus,
+} from "../../api";
 
 const categories = [
   "All Categories",
@@ -27,6 +32,22 @@ const categories = [
   "Reels",
   "Travel",
 ];
+
+// IMAGE URL FUNCTION
+const getImageUrl = (image) => {
+  if (!image) return "";
+
+  // Full URL: Cloudinary or another image hosting service
+  if (
+    image.startsWith("http://") ||
+    image.startsWith("https://")
+  ) {
+    return image;
+  }
+
+  // Local backend image path
+  return `${API_ORIGIN}/${image.replace(/^\/+/, "")}`;
+};
 
 function PostsPage({ topBar }) {
   const [posts, setPosts] = useState([]);
@@ -46,18 +67,15 @@ function PostsPage({ topBar }) {
 
   const [formState, setFormState] = useState({
     title: "",
-    excerpt: "",
     category: "Editing Tips",
     status: "Published",
     image: null,
   });
 
   const [imagePreview, setImagePreview] = useState("");
+  const imageInputRef = useRef(null);
 
-  // ==========================================
   // GET ALL POSTS
-  // ==========================================
-
   const fetchPosts = async () => {
     try {
       setLoading(true);
@@ -77,28 +95,20 @@ function PostsPage({ topBar }) {
     fetchPosts();
   }, []);
 
-  // ==========================================
   // COUNTS
-  // ==========================================
-
   const counts = useMemo(() => {
     return {
       all: posts.length,
-
       published: posts.filter(
         (post) => post.status === "Published"
       ).length,
-
       draft: posts.filter(
         (post) => post.status === "Draft"
       ).length,
     };
   }, [posts]);
 
-  // ==========================================
   // FILTER POSTS
-  // ==========================================
-
   const filteredPosts = useMemo(() => {
     return posts.filter((post) => {
       const matchesStatus =
@@ -114,7 +124,6 @@ function PostsPage({ topBar }) {
       const matchesSearch =
         !query ||
         post.title?.toLowerCase().includes(query) ||
-        post.excerpt?.toLowerCase().includes(query) ||
         post.category?.toLowerCase().includes(query);
 
       return (
@@ -123,21 +132,12 @@ function PostsPage({ topBar }) {
         matchesSearch
       );
     });
-  }, [
-    posts,
-    statusFilter,
-    selectedCategory,
-    searchQuery,
-  ]);
+  }, [posts, statusFilter, selectedCategory, searchQuery]);
 
-  // ==========================================
   // RESET FORM
-  // ==========================================
-
   const resetForm = () => {
     setFormState({
       title: "",
-      excerpt: "",
       category: "Editing Tips",
       status: "Published",
       image: null,
@@ -145,52 +145,55 @@ function PostsPage({ topBar }) {
 
     setImagePreview("");
     setEditingPost(null);
+    if (imageInputRef.current) imageInputRef.current.value = "";
   };
 
-  // ==========================================
   // OPEN ADD MODAL
-  // ==========================================
-
   const openAddModal = () => {
     resetForm();
     setIsModalOpen(true);
   };
 
-  // ==========================================
   // OPEN EDIT MODAL
-  // ==========================================
-
   const openEditModal = (post) => {
     setEditingPost(post);
 
     setFormState({
       title: post.title || "",
-      excerpt: post.excerpt || "",
       category: post.category || "Editing Tips",
       status: post.status || "Draft",
       image: null,
     });
 
-    setImagePreview(post.image || "");
+    setImagePreview(getImageUrl(post.image));
     setIsModalOpen(true);
   };
 
-  // ==========================================
   // IMAGE CHANGE
-  // ==========================================
-
   const handleImageChange = (e) => {
     const file = e.target.files?.[0];
 
     if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
-      alert("Please select a valid image.");
+    const allowedImageTypes = [
+      "image/jpeg",
+      "image/jpg",
+      "image/png",
+      "image/webp",
+      "image/gif",
+      "image/avif",
+    ];
+    const isAllowedExt = /\.(jpe?g|png|webp|gif|avif)$/i.test(file.name || "");
+
+    if (!allowedImageTypes.includes(file.type) && !isAllowedExt) {
+      alert("Only JPG, PNG, WEBP, GIF and AVIF images are allowed.");
+      e.target.value = "";
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
       alert("Image size must be less than 5 MB.");
+      e.target.value = "";
       return;
     }
 
@@ -202,10 +205,7 @@ function PostsPage({ topBar }) {
     setImagePreview(URL.createObjectURL(file));
   };
 
-  // ==========================================
   // CREATE + UPDATE POST
-  // ==========================================
-
   const handleSavePost = async (e) => {
     e.preventDefault();
 
@@ -214,8 +214,8 @@ function PostsPage({ topBar }) {
       return;
     }
 
-    if (!formState.excerpt.trim()) {
-      alert("Please enter post description.");
+    if (!formState.category.trim()) {
+      alert("Please select category.");
       return;
     }
 
@@ -226,7 +226,6 @@ function PostsPage({ topBar }) {
       const formData = new FormData();
 
       formData.append("title", formState.title.trim());
-      formData.append("excerpt", formState.excerpt.trim());
       formData.append("category", formState.category);
       formData.append("status", formState.status);
 
@@ -236,11 +235,9 @@ function PostsPage({ topBar }) {
 
       if (editingPost) {
         await updatePost(editingPost._id, formData);
-
         alert("Post updated successfully!");
       } else {
         await createPost(formData);
-
         alert("Post created successfully!");
       }
 
@@ -255,10 +252,7 @@ function PostsPage({ topBar }) {
     }
   };
 
-  // ==========================================
   // UPDATE POST STATUS
-  // ==========================================
-
   const togglePostStatus = async (post) => {
     const nextStatus =
       post.status === "Published"
@@ -287,10 +281,7 @@ function PostsPage({ topBar }) {
     }
   };
 
-  // ==========================================
   // DELETE POST
-  // ==========================================
-
   const handleDelete = async (id) => {
     const confirmDelete = window.confirm(
       "Are you sure you want to delete this post?"
@@ -315,10 +306,7 @@ function PostsPage({ topBar }) {
     }
   };
 
-  // ==========================================
   // DATE FORMAT
-  // ==========================================
-
   const formatDate = (date) => {
     if (!date) return "No date";
 
@@ -329,10 +317,7 @@ function PostsPage({ topBar }) {
     });
   };
 
-  // ==========================================
   // TABS
-  // ==========================================
-
   const tabs = [
     {
       key: "All",
@@ -351,21 +336,15 @@ function PostsPage({ topBar }) {
     },
   ];
 
-  // ==========================================
-  // UI
-  // ==========================================
-
   return (
     <div className="flex-1 bg-[#f8fafc] min-h-screen p-4 sm:p-6 space-y-5 overflow-x-hidden">
 
       {topBar}
 
       {/* HERO BANNER */}
-
       <section className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-amber-50 via-orange-50/90 to-amber-100 border border-orange-100 p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
 
         <div className="flex items-center gap-4">
-
           <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-orange-500 to-amber-500 text-white flex items-center justify-center shadow-sm shrink-0">
             <Clapperboard className="w-6 h-6" />
           </div>
@@ -376,10 +355,9 @@ function PostsPage({ topBar }) {
             </h1>
 
             <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-              Manage your blog posts and updates
+              Manage your posts and updates
             </p>
           </div>
-
         </div>
 
         <button
@@ -390,19 +368,15 @@ function PostsPage({ topBar }) {
           <Plus className="w-4 h-4" />
           Add New Post
         </button>
-
       </section>
 
       {/* MAIN CONTENT */}
-
       <section className="bg-white rounded-2xl border border-slate-100 p-4 sm:p-5 shadow-sm space-y-5">
 
         {/* FILTERS */}
-
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
 
           <div className="flex flex-wrap items-center gap-2">
-
             {tabs.map((tab) => {
               const isActive = statusFilter === tab.key;
 
@@ -429,13 +403,11 @@ function PostsPage({ topBar }) {
                 </button>
               );
             })}
-
           </div>
 
           <div className="flex flex-col sm:flex-row gap-2.5">
 
             <div className="relative min-w-[220px]">
-
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
 
               <input
@@ -445,7 +417,6 @@ function PostsPage({ topBar }) {
                 placeholder="Search posts..."
                 className="w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-orange-400/30"
               />
-
             </div>
 
             <select
@@ -475,27 +446,19 @@ function PostsPage({ topBar }) {
                 }`}
               />
             </button>
-
           </div>
-
         </div>
 
         {/* POSTS LIST */}
-
         <div className="space-y-3">
 
           {loading ? (
-
             <div className="py-12 text-center text-sm text-slate-500">
               Loading posts...
             </div>
-
           ) : error ? (
-
             <div className="py-12 text-center">
-              <p className="text-sm text-red-500">
-                {error}
-              </p>
+              <p className="text-sm text-red-500">{error}</p>
 
               <button
                 onClick={fetchPosts}
@@ -504,11 +467,8 @@ function PostsPage({ topBar }) {
                 Try Again
               </button>
             </div>
-
           ) : filteredPosts.length === 0 ? (
-
             <div className="py-12 text-center border border-dashed border-slate-200 rounded-2xl">
-
               <p className="text-sm font-semibold text-slate-700">
                 No matching posts found
               </p>
@@ -516,11 +476,8 @@ function PostsPage({ topBar }) {
               <p className="text-xs text-slate-400 mt-1">
                 Try changing your search or category filter.
               </p>
-
             </div>
-
           ) : (
-
             filteredPosts.map((post) => {
               const isPublished = post.status === "Published";
 
@@ -531,23 +488,21 @@ function PostsPage({ topBar }) {
                 >
 
                   {/* LEFT DETAILS */}
-
                   <div className="flex flex-col sm:flex-row sm:items-center gap-4 min-w-0">
 
                     <div className="relative w-full sm:w-36 h-24 sm:h-20 rounded-xl bg-slate-100 shrink-0 overflow-hidden flex items-center justify-center">
 
                       {post.image ? (
-
                         <img
-                          src={post.image}
+                          src={getImageUrl(post.image)}
                           alt={post.title}
                           className="w-full h-full object-cover"
+                          onError={(e) => {
+                            e.currentTarget.style.display = "none";
+                          }}
                         />
-
                       ) : (
-
                         <ImageIcon className="w-8 h-8 text-slate-300" />
-
                       )}
 
                       <span
@@ -559,39 +514,23 @@ function PostsPage({ topBar }) {
                       >
                         {post.status}
                       </span>
-
                     </div>
 
                     <div className="min-w-0">
-
                       <h3 className="text-sm sm:text-base font-bold text-slate-900 truncate">
                         {post.title}
                       </h3>
 
-                      <p className="text-xs sm:text-[13px] text-slate-500 mt-0.5 line-clamp-2">
-                        {post.excerpt}
-                      </p>
-
-                      <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-400 mt-2">
-
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400 mt-2">
                         <span className="inline-flex items-center gap-1">
                           <Calendar className="w-3.5 h-3.5" />
                           {formatDate(post.createdAt)}
                         </span>
-
-                        <span className="inline-flex items-center gap-1">
-                          <MessageSquare className="w-3.5 h-3.5" />
-                          {post.comments?.length || 0} Comments
-                        </span>
-
                       </div>
-
                     </div>
-
                   </div>
 
                   {/* RIGHT ACTIONS */}
-
                   <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 xl:shrink-0 pt-2 xl:pt-0 border-t xl:border-t-0 border-slate-100">
 
                     <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-orange-700 border border-orange-200/70">
@@ -599,7 +538,6 @@ function PostsPage({ topBar }) {
                     </span>
 
                     {/* STATUS TOGGLE */}
-
                     <button
                       type="button"
                       onClick={() => togglePostStatus(post)}
@@ -646,41 +584,26 @@ function PostsPage({ topBar }) {
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
-
                     </div>
-
                   </div>
-
                 </div>
               );
             })
-
           )}
-
         </div>
 
         {/* FOOTER */}
-
         {!loading && !error && (
-
           <div className="pt-2 flex items-center justify-between text-xs text-slate-500">
-
             <p>
               Showing {filteredPosts.length} of {posts.length} posts
             </p>
-
           </div>
-
         )}
-
       </section>
 
-      {/* =====================================
-          VIEW POST MODAL
-      ===================================== */}
-
+      {/* VIEW POST MODAL */}
       {viewingPost && (
-
         <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4">
 
           <div className="bg-white rounded-2xl border border-slate-100 max-w-lg w-full overflow-hidden shadow-xl">
@@ -688,17 +611,16 @@ function PostsPage({ topBar }) {
             <div className="relative h-48 w-full bg-slate-100 flex items-center justify-center">
 
               {viewingPost.image ? (
-
                 <img
-                  src={viewingPost.image}
+                  src={getImageUrl(viewingPost.image)}
                   alt={viewingPost.title}
                   className="w-full h-full object-cover"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
                 />
-
               ) : (
-
                 <ImageIcon className="w-12 h-12 text-slate-300" />
-
               )}
 
               <span
@@ -718,7 +640,6 @@ function PostsPage({ topBar }) {
               >
                 <X className="w-4 h-4" />
               </button>
-
             </div>
 
             <div className="p-5 space-y-4">
@@ -733,37 +654,18 @@ function PostsPage({ topBar }) {
                   <Calendar className="w-3.5 h-3.5" />
                   {formatDate(viewingPost.createdAt)}
                 </span>
-
               </div>
 
-              <div>
+              <h2 className="text-lg font-bold text-slate-900">
+                {viewingPost.title}
+              </h2>
 
-                <h2 className="text-lg font-bold text-slate-900">
-                  {viewingPost.title}
-                </h2>
-
-                <p className="text-sm text-slate-600 mt-2 leading-relaxed">
-                  {viewingPost.excerpt}
-                </p>
-
-              </div>
-
-              <div className="flex items-center gap-5 pt-3 border-t border-slate-100 text-xs text-slate-500">
-
-                <span className="inline-flex items-center gap-1.5">
-                  <MessageSquare className="w-4 h-4" />
-                  {viewingPost.comments?.length || 0} Comments
-                </span>
-
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
 
                 <button
                   type="button"
                   onClick={() => {
                     const post = viewingPost;
-
                     setViewingPost(null);
                     openEditModal(post);
                   }}
@@ -780,23 +682,14 @@ function PostsPage({ topBar }) {
                 >
                   Close
                 </button>
-
               </div>
-
             </div>
-
           </div>
-
         </div>
-
       )}
 
-      {/* =====================================
-          ADD / EDIT POST MODAL
-      ===================================== */}
-
+      {/* ADD / EDIT POST MODAL */}
       {isModalOpen && (
-
         <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto">
 
           <div className="bg-white rounded-2xl border border-slate-100 max-w-md w-full p-5 shadow-xl space-y-4 my-auto">
@@ -817,18 +710,12 @@ function PostsPage({ topBar }) {
               >
                 <X className="w-4 h-4" />
               </button>
-
             </div>
 
-            <form
-              onSubmit={handleSavePost}
-              className="space-y-3.5"
-            >
+            <form onSubmit={handleSavePost} className="space-y-3.5">
 
               {/* TITLE */}
-
               <div>
-
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Title
                 </label>
@@ -846,44 +733,18 @@ function PostsPage({ topBar }) {
                   placeholder="Enter post title"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-orange-400"
                 />
-
-              </div>
-
-              {/* DESCRIPTION */}
-
-              <div>
-
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Description
-                </label>
-
-                <textarea
-                  rows={3}
-                  required
-                  value={formState.excerpt}
-                  onChange={(e) =>
-                    setFormState({
-                      ...formState,
-                      excerpt: e.target.value,
-                    })
-                  }
-                  placeholder="Write post description..."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-orange-400"
-                />
-
               </div>
 
               {/* IMAGE */}
-
               <div>
-
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Post Thumbnail Image
+                  Post Image
                 </label>
 
                 <input
+                  ref={imageInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                   onChange={handleImageChange}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
                 />
@@ -893,7 +754,6 @@ function PostsPage({ topBar }) {
                 </p>
 
                 {imagePreview && (
-
                   <div className="relative mt-3 w-full h-36 rounded-xl overflow-hidden border border-slate-200">
 
                     <img
@@ -911,26 +771,22 @@ function PostsPage({ topBar }) {
                         }));
 
                         setImagePreview(
-                          editingPost?.image || ""
+                          getImageUrl(editingPost?.image)
                         );
+                        if (imageInputRef.current) imageInputRef.current.value = "";
                       }}
                       className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/50 text-white"
                     >
                       <X className="w-4 h-4" />
                     </button>
-
                   </div>
-
                 )}
-
               </div>
 
               {/* CATEGORY + STATUS */}
-
               <div className="grid grid-cols-2 gap-3">
 
                 <div>
-
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Category
                   </label>
@@ -953,11 +809,9 @@ function PostsPage({ topBar }) {
                         </option>
                       ))}
                   </select>
-
                 </div>
 
                 <div>
-
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Status
                   </label>
@@ -975,13 +829,10 @@ function PostsPage({ topBar }) {
                     <option value="Published">Published</option>
                     <option value="Draft">Draft</option>
                   </select>
-
                 </div>
-
               </div>
 
               {/* BUTTONS */}
-
               <div className="flex items-center justify-end gap-2 pt-2">
 
                 <button
@@ -1007,17 +858,11 @@ function PostsPage({ topBar }) {
                     ? "Save Changes"
                     : "Create Post"}
                 </button>
-
               </div>
-
             </form>
-
           </div>
-
         </div>
-
       )}
-
     </div>
   );
 }

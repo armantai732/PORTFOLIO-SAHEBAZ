@@ -1,33 +1,35 @@
 
 import express from "express";
 
-
-
 import uploadPostImage from "../middleware/uploadPostImage.js";
 
 import {
   verifyToken,
   verifyAdmin,
 } from "../middleware/authMiddleware.js";
-import { addPostComment, createPost, deletePost, getAllPosts, getSinglePost, updatePost } from "../controler/postController.js";
+
+import {
+  createPost,
+  deletePost,
+  getAllPosts,
+  getSinglePost,
+  updatePost,
+} from "../controler/postController.js";
 
 const router = express.Router();
 
-// ==========================================
 // PUBLIC ROUTES
-// ==========================================
 
 // Get all posts
 router.get("/", getAllPosts);
 
-// Get single post by ID
+// Get single post
 router.get("/:id", getSinglePost);
 
-// ==========================================
-// ADMIN ONLY ROUTES
-// ==========================================
 
-// Add new post with image
+// ADMIN ONLY ROUTES
+
+// Create new post
 router.post(
   "/",
   verifyToken,
@@ -36,7 +38,7 @@ router.post(
   createPost
 );
 
-// Update post with optional new image
+// Update post
 router.patch(
   "/:id",
   verifyToken,
@@ -51,16 +53,6 @@ router.delete(
   verifyToken,
   verifyAdmin,
   deletePost
-);
-
-// ==========================================
-// COMMENT ROUTE
-// ==========================================
-
-// Add comment to a specific post
-router.post(
-  "/:id/comments",
-  addPostComment
 );
 
 export default router;
